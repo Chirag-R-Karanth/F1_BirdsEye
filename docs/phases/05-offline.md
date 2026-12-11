@@ -1,0 +1,2 @@
+# Phase 5 — offline playback increment
+Full session GPS and car telemetry are fetched before playback; selection and seeking no longer fetch data. Existing timestamp indexes are warmed before playback. Server disk cache remains available. This implementation retains Canvas and object arrays; WebGL, workers, binary storage, cancellation and memory benchmarking remain pending. Initial preparation can be very slow under API rate limits. No runtime tests or measured FPS available. Do not merge until verified.
