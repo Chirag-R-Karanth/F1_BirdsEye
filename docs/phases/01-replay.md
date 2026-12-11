@@ -1,0 +1,2 @@
+# Phase 1 — replay improvements
+Implemented: binary-search timestamp indexes, 4 Hz timing panel refresh, optional driver selection (click again to deselect), complete timed-lap GPS request with bounded chunks and stable geometry when available. Fallback remains partial trace. Pending: prefetch, stale-request cancellation, frame benchmarks, real-session geometry verification. No runtime tests executed in this turn. Refs #3.
