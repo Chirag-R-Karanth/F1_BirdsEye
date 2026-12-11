@@ -1,0 +1,2 @@
+# Phase 3 — dashboard increment
+Added original synthesized intro/start tones and five-light overlay triggered by first playback at session start. This is a replay presentation cue, not a reconstruction of actual lights-out timing. No engine, shift or brake sounds or volume controls. Added timing panel visual polish. Full dashboard redesign and browser accessibility checks pending. No runtime validation executed. Refs #5.
