@@ -1,0 +1,2 @@
+# Phase 6 — compact replay engine
+Worker ingests chunks, sorts per-driver samples, transfers Float64Array buffers. Binary search and interpolation use packed samples; UI refresh limited to 4 Hz; session changes locked during preparation. Existing styling retained. Python proxy remains, Canvas remains; no measured browser performance, no WebGL claim. Worker temporarily retains row arrays during preparation; memory benchmark required. Tests not executed.

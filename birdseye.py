@@ -157,6 +157,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             asset = {"/": ("index.html", "text/html; charset=utf-8"),
                      "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                     "/telemetry-worker.js": ("telemetry-worker.js", "text/javascript; charset=utf-8"),
                      "/styles.css": ("styles.css", "text/css; charset=utf-8")}.get(url.path)
             if not asset:
                 raise UpstreamError(404, "Resource not found")
