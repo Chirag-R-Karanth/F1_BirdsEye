@@ -1,12 +1,24 @@
 # Bird’s Eye
 
-Native Rust, egui and wgpu race replay. Includes the 2024 Bahrain Grand Prix, from race start to the winner's finish, using historical [OpenF1](https://openf1.org/) data, session 9472. Unofficial. Position estimates are interpolated from recorded samples and may differ from the racing line. Track outline comes from a fast lap. Timing updates can arrive asynchronously. Labels hide when crowded.
+Native Rust, egui and wgpu historical replay. Open the race title at the top, choose a year and pick a Grand Prix. All included races run offline. This is an independent project.
+
+### Reading the replay
+
+* **Car telemetry** is the 2024 Bahrain GP (OpenF1 session 9472) or a separately imported .bird file. The green throttle meter shows pedal percentage. The red brake meter shows engagement only. The Bahrain temperature and wind measurements follow the clock. DRY indicates no reported rainfall.
+* **Lap reconstruction** uses recorded lap times, with movement along a reference circuit interpolated within each lap. Position changes within a lap, the exact start grid, red flag pauses, pit lane travel and collisions are not reproduced. The order and gaps update at crossings. Only drivers with recorded laps appear. OUT means the timing series ended early. Replay stops at the winning time. AVG indicates session averages.
+* **Strategy** opens when you click a car or timing row. Click the row again to collapse. The lower strip shows compounds and pit laps. Click anywhere on it to jump to a leader lap. Tyre age counts laps on the stint plus any known starting age. Stint pace compares the three latest completed laps with laps 2–4 of the stint. Traffic, fuel, weather and stops affect this measure. Physical tyre wear is unavailable.
+* **Safety cars** are marked in yellow on the timeline. S jumps to the next safety-car lap. Safety-car periods have lap precision, and VSC ~ is an estimate. No physical safety-car coordinates are supplied. D toggles mint highlights where recorded data suggests DRS use. Coverage varies by race. These approximations have no regulatory significance.
+* The archive covers 2021–25 and selected 2026 rounds through Brazil. The shortened 2021 Belgian GP uses one classified lap and a 2022 reference outline. 2026 uses previous-season outlines and omits events without a matching track. Missing readings are left unavailable.
+
+### Sources
+
+Lap times, grids and stops come from [Samuel Pombourcq's championship dataset](https://www.kaggle.com/datasets/samuelpombourcq/formula-1-world-championship-1950-2026), circuit samples from [SeanKuo2006](https://huggingface.co/datasets/SeanKuo2006/F1-Telemetry-Data-V2), safety periods from [JTrotman](https://www.kaggle.com/datasets/jtrotman/formula-1-race-events), and conditions and stints from [OpenF1](https://openf1.org/), [QuantumKaze](https://www.kaggle.com/datasets/quantumkaze/f1-weather-dataset-2018-2023) [AeroSpeed Analytics](https://www.kaggle.com/datasets/shivmahlan/aerospeed-analytics) and [Akash Rane](https://www.kaggle.com/datasets/akashrane2609/f1-stint-data-with-aggression-scores). See the linked sources for terms and coverage.
 
 ## Launch
 
 **Fedora 42+ (x86-64)** with Vulkan graphics drivers. From the directory containing the RPM run
 
-    sudo dnf install ./birds-eye-0.1.0-1.x86_64.rpm
+    sudo dnf install ./birds-eye-0.2.0-1.x86_64.rpm
 
 Launch F1 BirdsEye from the desktop menu or run `birds-eye`. Supports Wayland and X11. Remove with `sudo dnf remove birds-eye`.
 

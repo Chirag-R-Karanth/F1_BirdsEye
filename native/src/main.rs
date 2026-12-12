@@ -1,4 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod archive;
+use archive::{Race, RACES};
 use eframe::egui::*;
 use std::time::Instant;
 const MINT: Color32 = Color32::from_rgb(92, 245, 192);
@@ -36,6 +38,11 @@ struct Replay {
     last: Instant,
     selected: usize,
     labels: bool,
+    details: bool,
+    race: Option<&'static Race>,
+    starts: Vec<u32>,
+    drs: Vec<bool>,
+    zones: bool,
 }
 impl Replay {
     fn load(b: &[u8]) -> Option<Self> {
@@ -52,8 +59,8 @@ impl Replay {
             return None;
         }
         let offset = 68 + 4 * size;
-        let track = b[68..offset].chunks_exact(4).map(point).collect();
-        let drivers = b[offset..]
+        let track: Vec<_> = b[68..offset].chunks_exact(4).map(point).collect();
+        let drivers: Vec<_> = b[offset..]
             .chunks_exact(39 + 16 * n)
             .map(|d| Driver {
                 code: string(&d[..3]),
@@ -62,7 +69,19 @@ impl Replay {
                 data: d[39..].to_vec(),
             })
             .collect();
+        let race = if b == DEMO {
+            RACES.iter().find(|r| r.full())
+        } else {
+            None
+        };
+        let starts = race.map(|r| r.starts()).unwrap_or_default();
+        let drs = archive::detect(&track, &drivers);
         Some(Self {
+            details: false,
+            race,
+            starts,
+            drs,
+            zones: true,
             title: string(&b[4..52]),
             drivers,
             track,
@@ -89,6 +108,8 @@ impl Replay {
         self.running = !self.running
     }
     fn draw(&mut self, ctx: &Context) {
+        let mut change = None;
+        let mut change_time = None;
         let now = Instant::now();
         let dt = now.duration_since(self.last).as_secs_f64();
         self.last = now;
@@ -231,16 +252,159 @@ impl Replay {
                     .enumerate()
                     .map(|(i, d)| (i, d, &d.data[idx..]))
                     .collect();
-                rows.sort_by_key(|r| r.2[8]);
+                if self.race.is_some_and(|r| !r.full()) {
+                    rows.sort_by_key(|r| (r.2[8] == 99, std::cmp::Reverse(r.2[9]), r.2[8]));
+                } else {
+                    rows.sort_by_key(|r| r.2[8]);
+                }
                 let leader = rows[0].2;
                 block(18., 20., 6., 24., MINT);
                 txt(35., 32., "BIRD'S EYE", 23., WHITE);
-                txt(202., 32., &self.title, 19., WHITE);
-                txt(w - 250., 32., "REPLAY", 13., MINT);
+                let reconstructed = self.race.is_some_and(|r| !r.full());
+                let extra = if self.details { 112. } else { 0. };
+                ui.scope_builder(
+                    UiBuilder::new()
+                        .max_rect(Rect::from_min_size(pos2(188., 16.), vec2(370., 36.))),
+                    |ui| {
+                        ui.set_min_height(32.);
+                        ui.menu_button(
+                            RichText::new(format!("  {}    ▾  ", self.title))
+                                .size(18.)
+                                .color(WHITE),
+                            |ui| {
+                                for year in 2021..=2026 {
+                                    ui.menu_button(format!("  {year}     "), |ui| {
+                                        ScrollArea::vertical().max_height(420.).show(ui, |ui| {
+                                            for r in RACES.iter().filter(|r| r.year == year) {
+                                                if ui
+                                                    .selectable_label(
+                                                        self.race
+                                                            .is_some_and(|v| std::ptr::eq(r, v)),
+                                                        format!(
+                                                            "{:02}    {}{}",
+                                                            r.round,
+                                                            r.title,
+                                                            if r.full() {
+                                                                "   • telemetry"
+                                                            } else {
+                                                                ""
+                                                            }
+                                                        ),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    change = Some(r);
+                                                    ui.close_menu()
+                                                }
+                                            }
+                                        });
+                                    });
+                                }
+                            },
+                        );
+                    },
+                );
+                txt(
+                    w - 352.,
+                    32.,
+                    if reconstructed {
+                        "LAP RECONSTRUCTION"
+                    } else {
+                        "CAR TELEMETRY"
+                    },
+                    13.,
+                    MINT,
+                );
+                let lap = self
+                    .starts
+                    .partition_point(|&t| t as f64 <= self.t * 1000.)
+                    .min(self.laps)
+                    .max(1);
+                let lap = if reconstructed {
+                    lap
+                } else {
+                    leader[9] as usize
+                };
+                let status = self
+                    .race
+                    .map(|r| {
+                        if r.sc.iter().any(|&(a, b)| lap >= a && lap < b) {
+                            "SAFETY CAR"
+                        } else if r.vsc.contains(&lap) {
+                            "VSC ~"
+                        } else {
+                            "REPLAY"
+                        }
+                    })
+                    .unwrap_or("REPLAY");
+                let flag = if status == "REPLAY" {
+                    DIM
+                } else {
+                    Color32::YELLOW
+                };
+                txt(268., 78., status, 14., flag);
+                if let Some(r) = self.race {
+                    txt(388., 78., &r.conditions(self.t), 13., DIM);
+                    for &(a, b) in &r.sc {
+                        if let (Some(t), Some(end)) = (
+                            self.starts.get(a.saturating_sub(1)),
+                            self.starts.get(b.saturating_sub(1)),
+                        ) {
+                            let x = 18. + bar.width() * (*t as f64 / 1000. / self.end) as f32;
+                            block(
+                                x,
+                                h - 86.,
+                                (bar.width() * ((*end - *t) as f64 / 1000. / self.end) as f32)
+                                    .max(2.),
+                                3.,
+                                Color32::YELLOW,
+                            );
+                        }
+                    }
+                }
+                if self.drs.iter().any(|&x| x) {
+                    let r = Rect::from_min_size(pos2(w - 160., 65.), vec2(145., 26.));
+                    block(r.left(), r.top(), r.width(), r.height(), PANEL);
+                    txt(
+                        r.left() + 10.,
+                        78.,
+                        "DRS use  /  toggle",
+                        13.,
+                        if self.zones { MINT } else { DIM },
+                    );
+                    if ui
+                        .interact(r, Id::new("zones"), Sense::click())
+                        .on_hover_text("Approximate sections inferred from recorded DRS use")
+                        .clicked()
+                    {
+                        self.zones = !self.zones
+                    }
+                }
+                if key(Key::D) {
+                    self.zones = !self.zones
+                }
+                if w >= 1100. {
+                    txt(
+                        550.,
+                        h - 36.,
+                        "S   Next safety car     /     Click a driver for strategy",
+                        13.,
+                        DIM,
+                    );
+                }
+                if key(Key::S) {
+                    if let Some(t) = self
+                        .race
+                        .and_then(|r| r.sc.iter().find(|x| x.0 > lap))
+                        .and_then(|x| self.starts.get(x.0.saturating_sub(1)))
+                    {
+                        change_time = Some(*t as f64 / 1000.);
+                    }
+                }
                 txt(
                     w - 150.,
                     32.,
-                    &format!("LAP   {:02} / {}", leader[9], self.laps),
+                    &format!("LAP   {:02} / {}", lap, self.laps),
                     18.,
                     WHITE,
                 );
@@ -260,6 +424,7 @@ impl Replay {
                         .interact(r, Id::new(("row", i)), Sense::click())
                         .on_hover_cursor(CursorIcon::PointingHand);
                     if resp.clicked() {
+                        self.details = self.selected != *i || !self.details;
                         self.selected = *i
                     }
                     if self.selected == *i || resp.hovered() {
@@ -278,6 +443,8 @@ impl Replay {
                             "OUT".into()
                         } else if rank == 0 {
                             "Leader".into()
+                        } else if reconstructed && f[9] == 1 {
+                            "—".into()
                         } else if gap < 0. {
                             "Lapped".into()
                         } else {
@@ -299,7 +466,7 @@ impl Replay {
                         },
                     );
                 }
-                let area = Rect::from_min_max(pos2(298., 115.), pos2(w - 54., h - 244.));
+                let area = Rect::from_min_max(pos2(298., 144.), pos2(w - 54., h - 244. - extra));
                 let bounds = Rect::from_points(&self.track);
                 let scale = (area.width() / bounds.width().max(1.))
                     .min(area.height() / bounds.height().max(1.));
@@ -311,6 +478,16 @@ impl Replay {
                     (1., DIM),
                 ] {
                     p.add(Shape::closed_line(path.clone(), Stroke::new(a, c)));
+                }
+                if self.zones {
+                    for (i, &active) in self.drs.iter().enumerate() {
+                        if active {
+                            p.line_segment(
+                                [path[i], path[(i + 1) % path.len()]],
+                                Stroke::new(4_f32, MINT),
+                            );
+                        }
+                    }
                 }
                 for j in 0..4 {
                     for k in 0..2 {
@@ -339,11 +516,23 @@ impl Replay {
                         }
                         p.circle_filled(q, 8., BG);
                         p.circle_filled(q, 6., d.color);
+                        if ui
+                            .interact(
+                                Rect::from_center_size(q, Vec2::splat(16.)),
+                                Id::new(("car", i)),
+                                Sense::click(),
+                            )
+                            .on_hover_cursor(CursorIcon::PointingHand)
+                            .clicked()
+                        {
+                            self.selected = i;
+                            self.details = true
+                        }
                         if self.labels || selected {
                             for dy in [-21., 21., -42., 42., -63., 63.] {
                                 let r = Rect::from_center_size(q + vec2(0., dy), vec2(38., 18.));
-                                if r.top() < 64.
-                                    || r.bottom() > h - 193.
+                                if r.top() < 98.
+                                    || r.bottom() > h - 193. - extra
                                     || used.iter().any(|u| u.intersects(r))
                                 {
                                     continue;
@@ -365,40 +554,157 @@ impl Replay {
                 }
                 let d = &self.drivers[self.selected];
                 let f = &d.data[idx..];
-                let y = h - 186.;
-                block(262., y, w - 276., 88., PANEL);
-                block(262., y, 4., 88., d.color);
+                let y = h - 186. - extra;
+                block(262., y, w - 276., 88. + extra, PANEL);
+                block(262., y, 4., 88. + extra, d.color);
                 txt(280., y + 25., &d.name, 16., WHITE);
                 txt(
                     280.,
                     y + 59.,
-                    &format!("LAP {}    /    {} RPM", f[9], f[15] as u32 * 100),
+                    &if reconstructed {
+                        format!("LAP {}    /    Timing only", f[9])
+                    } else {
+                        format!("LAP {}    /    {} RPM", f[9], f[15] as u32 * 100)
+                    },
                     13.,
                     DIM,
                 );
-                for (j, (label, value, on)) in [
-                    ("KM/H", short(&f[6..]).to_string(), true),
-                    ("GEAR", f[11].to_string(), false),
-                    ("THROTTLE", format!("{}%", f[12]), f[12] > 0),
-                    (
-                        "BRAKE",
-                        if f[13] > 0 { "ON" } else { "OFF" }.into(),
-                        f[13] > 0,
-                    ),
-                    (
-                        "DRS",
-                        if f[14] >= 10 { "OPEN" } else { "OFF" }.into(),
-                        f[14] >= 10,
-                    ),
-                ]
-                .iter()
-                .enumerate()
-                {
-                    let x = 490. + j as f32 * (w - 510.) / 5.;
-                    txt(x, y + 24., label, 12., DIM);
-                    txt(x, y + 57., value, 22., if *on { MINT } else { WHITE });
+                let car = self
+                    .race
+                    .and_then(|r| r.cars.iter().find(|c| c.code == d.code));
+                if self.details {
+                    p.line_segment(
+                        [pos2(280., y + 87.), pos2(w - 32., y + 87.)],
+                        Stroke::new(1_f32, Color32::from_gray(54)),
+                    );
+                    if let Some(c) = car {
+                        txt(280., y + 109., &c.summary(f[9] as usize), 15., WHITE);
+                        let current = f[9] as usize;
+                        txt(280., y + 141., &c.pace(current), 14., MINT);
+                        txt(w - 222., y + 141., &c.trend(current), 14., WHITE);
+                        let step = (w - 314.) / self.laps as f32;
+                        for n in 1..=self.laps {
+                            let color = if n > current {
+                                Color32::from_rgb(41, 52, 66)
+                            } else {
+                                match c.stint(n).1 {
+                                    'S' => Color32::LIGHT_RED,
+                                    'M' => Color32::YELLOW,
+                                    'H' => WHITE,
+                                    'I' => MINT,
+                                    'W' => Color32::LIGHT_BLUE,
+                                    _ => DIM,
+                                }
+                            };
+                            let x = 280. + (n - 1) as f32 * step;
+                            block(x, y + 166., step - 1., 10., color);
+                            if n <= current && c.pits.contains(&n) {
+                                block(x + step - 2., y + 161., 2., 20., WHITE)
+                            }
+                        }
+                        let strip = Rect::from_min_size(pos2(280., y + 159.), vec2(w - 314., 25.));
+                        let resp = ui
+                            .interact(strip, Id::new("strategy"), Sense::click())
+                            .on_hover_cursor(CursorIcon::PointingHand);
+                        if let Some(q) = resp.hover_pos() {
+                            let n = (((q.x - 280.) / step) as usize).min(self.laps - 1);
+                            if resp.clicked() {
+                                change_time = self.starts.get(n).map(|t| *t as f64 / 1000.)
+                            }
+                            resp.on_hover_text(format!("Jump to leader lap {}", n + 1));
+                        }
+                    } else {
+                        txt(
+                            280.,
+                            y + 115.,
+                            "Stint history unavailable for this file",
+                            15.,
+                            DIM,
+                        )
+                    }
+                }
+                if reconstructed {
+                    if let Some(c) = car {
+                        let lap = f[9] as usize;
+                        txt(
+                            492.,
+                            y + 26.,
+                            "LAP TIMING     /     Pedals and gear unavailable",
+                            13.,
+                            DIM,
+                        );
+                        txt(
+                            492.,
+                            y + 55.,
+                            &if self.details {
+                                format!(
+                                    "Grid P{}      Lap {} of {}      Tyre {}",
+                                    c.grid, lap, self.laps, f[10] as char
+                                )
+                            } else {
+                                c.pace(lap)
+                            },
+                            15.,
+                            WHITE,
+                        );
+                    }
+                } else {
+                    for (j, (label, value, on)) in [
+                        ("KM/H", short(&f[6..]).to_string(), true),
+                        ("GEAR", f[11].to_string(), false),
+                        ("THROTTLE", format!("{}%", f[12]), f[12] > 0),
+                        (
+                            "BRAKE",
+                            if f[13] > 0 { "ON" } else { "OFF" }.into(),
+                            f[13] > 0,
+                        ),
+                        (
+                            "DRS",
+                            if f[14] >= 10 { "OPEN" } else { "OFF" }.into(),
+                            f[14] >= 10,
+                        ),
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        let x = 490. + j as f32 * (w - 510.) / 5.;
+                        txt(x, y + 24., label, 12., DIM);
+                        let color = if j == 3 { Color32::LIGHT_RED } else { MINT };
+                        txt(x, y + 50., value, 21., if *on { color } else { WHITE });
+                        if j == 2 || j == 3 {
+                            let fraction = if j == 2 {
+                                f[12].min(100) as f32 / 100.
+                            } else if f[13] > 0 {
+                                1.
+                            } else {
+                                0.
+                            };
+                            let width = (w - 510.) / 5. - 14.;
+                            for k in 0..16 {
+                                let step = width / 16.;
+                                block(
+                                    x + k as f32 * step,
+                                    y + 68.,
+                                    step - 1.,
+                                    9.,
+                                    if (k as f32) < fraction * 16. {
+                                        color
+                                    } else {
+                                        Color32::from_rgb(48, 59, 75)
+                                    },
+                                );
+                            }
+                        }
+                    }
                 }
             });
+        if let Some(t) = change_time {
+            self.seek(t)
+        }
+        if let Some(r) = change {
+            *self = r.open();
+            ctx.request_repaint()
+        }
     }
 }
 impl eframe::App for Replay {
@@ -461,4 +767,42 @@ fn replay() {
         assert!(!ctx.tessellate(out.shapes, out.pixels_per_point).is_empty());
     }
     assert_eq!(a.t, 0.)
+}
+
+#[test]
+fn archive_integrity() {
+    let ctx = Context::default();
+    for r in RACES.iter() {
+        let mut a = r.open();
+        assert!(a.end > 0. && a.laps > 0);
+        assert!(a
+            .drivers
+            .iter()
+            .all(|d| d.data.len() >= 16 * (1 + (a.end * 4.) as usize)));
+        a.running = false;
+        a.details = true;
+        for t in [0., a.end * 0.56, a.end] {
+            a.seek(t);
+            let result = ctx.run(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(940., 660.))),
+                    ..Default::default()
+                },
+                |ctx| a.draw(ctx),
+            );
+            assert!(!ctx
+                .tessellate(result.shapes, result.pixels_per_point)
+                .is_empty())
+        }
+    }
+    let abu = RACES
+        .iter()
+        .find(|r| r.year == 2021 && r.round == 22)
+        .unwrap();
+    assert!(abu.sc.contains(&(54, 58)));
+    assert_eq!(abu.starts().last(), Some(&5417345));
+    assert_eq!(
+        abu.cars.iter().find(|c| c.code == "VER").unwrap().stint(55),
+        (4, 'S', 2)
+    );
 }

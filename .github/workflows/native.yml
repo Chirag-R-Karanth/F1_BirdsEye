@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir dist
           strip -o dist/birds-eye target/release/birds-eye
-          go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3 package -p rpm -t dist/birds-eye-0.1.0-1.x86_64.rpm
+          go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3 package -p rpm -t dist/birds-eye-0.2.0-1.x86_64.rpm
       - uses: actions/upload-artifact@v4
         with:
           name: birds-eye-${{ runner.os }}-x64

@@ -1,9 +1,9 @@
 name: birds-eye
 arch: amd64
 platform: linux
-version: 0.1.0
+version: 0.2.0
 release: 1
-description: Native historical race replay viewer with the 2024 Bahrain GP
+description: Native historical race replay viewer with an offline archive from 2021
 homepage: https://github.com/Chirag-R-Karanth/F1_BirdsEye
 license: LicenseRef-All-Rights-Reserved
 depends:
