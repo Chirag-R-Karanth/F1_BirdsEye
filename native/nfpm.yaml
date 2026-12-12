@@ -22,5 +22,9 @@ contents:
       mode: 0755
   - src: birds-eye.desktop
     dst: /usr/share/applications/birds-eye.desktop
+    file_info:
+      mode: 0644
   - src: README.md
     dst: /usr/share/doc/birds-eye/README.md
+    file_info:
+      mode: 0644
