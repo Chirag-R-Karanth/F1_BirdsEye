@@ -1,0 +1,39 @@
+name: Desktop packages
+on:
+  push:
+    paths: ['native/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: native
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable
+      - run: cargo +stable test --locked --release
+      - run: cargo +stable build --locked --release
+      - if: runner.os == 'Windows'
+        run: |
+          mkdir dist
+          Copy-Item target/release/birds-eye.exe,README.md dist/
+      - if: runner.os == 'Linux'
+        run: |
+          mkdir dist
+          strip -o dist/birds-eye target/release/birds-eye
+          go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3 package -p rpm -t dist/birds-eye-0.1.0-1.x86_64.rpm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: birds-eye-${{ runner.os }}-x64
+          path: |
+            native/dist/*.rpm
+            native/dist/*.exe
+            native/dist/README.md
+          if-no-files-found: error
