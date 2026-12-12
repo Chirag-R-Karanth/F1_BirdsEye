@@ -1,5 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 mod archive;
+mod desk;
+mod feed;
 use archive::{Race, RACES};
 use eframe::egui::*;
 use std::time::Instant;
@@ -27,6 +29,8 @@ fn string(b: &[u8]) -> String {
     String::from_utf8_lossy(b).trim_end_matches('\0').to_owned()
 }
 struct Replay {
+    desk: desk::Desk,
+    recorded: bool,
     title: String,
     drivers: Vec<Driver>,
     track: Vec<Pos2>,
@@ -70,13 +74,15 @@ impl Replay {
             })
             .collect();
         let race = if b == DEMO {
-            RACES.iter().find(|r| r.full())
+            RACES.iter().find(|r| r.info().0 == Some(9472))
         } else {
             None
         };
         let starts = race.map(|r| r.starts()).unwrap_or_default();
         let drs = archive::detect(&track, &drivers);
         Some(Self {
+            desk: Default::default(),
+            recorded: true,
             details: false,
             race,
             starts,
@@ -108,6 +114,7 @@ impl Replay {
         self.running = !self.running
     }
     fn draw(&mut self, ctx: &Context) {
+        self.poll(ctx);
         let mut change = None;
         let mut change_time = None;
         let now = Instant::now();
@@ -252,15 +259,23 @@ impl Replay {
                     .enumerate()
                     .map(|(i, d)| (i, d, &d.data[idx..]))
                     .collect();
-                if self.race.is_some_and(|r| !r.full()) {
+                if !self.recorded {
                     rows.sort_by_key(|r| (r.2[8] == 99, std::cmp::Reverse(r.2[9]), r.2[8]));
                 } else {
                     rows.sort_by_key(|r| r.2[8]);
                 }
+                let order: Vec<_> = rows.iter().map(|x| x.0).collect();
+                let battles = desk::pairs(self, &order, idx);
+                if self.desk.direct {
+                    if let Some(&(i, j, _)) = battles.first() {
+                        self.selected = i;
+                        self.desk.compare = Some(j)
+                    }
+                }
                 let leader = rows[0].2;
                 block(18., 20., 6., 24., MINT);
                 txt(35., 32., "BIRD'S EYE", 23., WHITE);
-                let reconstructed = self.race.is_some_and(|r| !r.full());
+                let reconstructed = !self.recorded;
                 let extra = if self.details { 112. } else { 0. };
                 ui.scope_builder(
                     UiBuilder::new()
@@ -383,14 +398,25 @@ impl Replay {
                 if key(Key::D) {
                     self.zones = !self.zones
                 }
-                if w >= 1100. {
-                    txt(
-                        550.,
-                        h - 36.,
-                        "S   Next safety car     /     Click a driver for strategy",
-                        13.,
-                        DIM,
-                    );
+                let engineer = Rect::from_min_size(pos2(504., h - 54.), vec2(186., 36.));
+                block(504., h - 54., 186., 36., PANEL);
+                txt(
+                    514.,
+                    h - 36.,
+                    &format!("Engineer   /   {} battles", battles.len()),
+                    15.,
+                    MINT,
+                );
+                if ui
+                    .interact(engineer, Id::new("engineer"), Sense::click())
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .clicked()
+                    || key(Key::E)
+                {
+                    self.desk.show = !self.desk.show
+                }
+                if key(Key::F) {
+                    self.desk.zoom = !self.desk.zoom
                 }
                 if key(Key::S) {
                     if let Some(t) = self
@@ -425,6 +451,7 @@ impl Replay {
                         .on_hover_cursor(CursorIcon::PointingHand);
                     if resp.clicked() {
                         self.details = self.selected != *i || !self.details;
+                        self.desk.direct = false;
                         self.selected = *i
                     }
                     if self.selected == *i || resp.hovered() {
@@ -470,7 +497,25 @@ impl Replay {
                 let bounds = Rect::from_points(&self.track);
                 let scale = (area.width() / bounds.width().max(1.))
                     .min(area.height() / bounds.height().max(1.));
-                let project = |q: Pos2| area.center() + (q - bounds.center()) * scale;
+                let selected_frame = &self.drivers[self.selected].data[idx..];
+                let zoom = self.desk.zoom && selected_frame[8] != 99;
+                let center = if zoom {
+                    point(selected_frame).lerp(
+                        point(
+                            selected_frame
+                                .get(16..)
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or(selected_frame),
+                        ),
+                        frac,
+                    )
+                } else {
+                    bounds.center()
+                };
+                let project =
+                    |q: Pos2| area.center() + (q - center) * scale * if zoom { 2.5 } else { 1. };
+                let clip = Rect::from_min_max(pos2(254., 100.), pos2(w - 8., h - 193. - extra));
+                let p = p.with_clip_rect(clip);
                 let path: Vec<_> = self.track.iter().copied().map(project).collect();
                 for (a, c) in [
                     (18_f32, Color32::from_rgb(66, 79, 97)),
@@ -511,6 +556,12 @@ impl Replay {
                             point(f.get(16..).filter(|s| !s.is_empty()).unwrap_or(f)),
                             frac,
                         ));
+                        if !clip.contains(q) {
+                            continue;
+                        }
+                        if battles.iter().any(|&(a, b, _)| i == a || i == b) {
+                            p.circle_stroke(q, 10., Stroke::new(2_f32, MINT));
+                        }
                         if selected {
                             p.circle_stroke(q, 12., Stroke::new(2_f32, WHITE));
                         }
@@ -525,6 +576,7 @@ impl Replay {
                             .on_hover_cursor(CursorIcon::PointingHand)
                             .clicked()
                         {
+                            self.desk.direct = false;
                             self.selected = i;
                             self.details = true
                         }
@@ -552,6 +604,7 @@ impl Replay {
                         }
                     }
                 }
+                let p = ui.painter().clone();
                 let d = &self.drivers[self.selected];
                 let f = &d.data[idx..];
                 let y = h - 186. - extra;
@@ -658,11 +711,7 @@ impl Replay {
                             if f[13] > 0 { "ON" } else { "OFF" }.into(),
                             f[13] > 0,
                         ),
-                        (
-                            "DRS",
-                            if f[14] >= 10 { "OPEN" } else { "OFF" }.into(),
-                            f[14] >= 10,
-                        ),
+                        ("DRS", self.drs_text(f).into(), self.drs_text(f) == "OPEN"),
                     ]
                     .iter()
                     .enumerate()
@@ -697,6 +746,7 @@ impl Replay {
                         }
                     }
                 }
+                self.desk_ui(ctx, &order, idx, &battles);
             });
         if let Some(t) = change_time {
             self.seek(t)
@@ -714,6 +764,7 @@ impl eframe::App for Replay {
 }
 const DEMO: &[u8] = include_bytes!("../bahrain.bird");
 fn main() -> eframe::Result {
+    std::thread::spawn(desk::prepare_sectors);
     let bytes = std::env::args_os()
         .nth(1)
         .map(|path| std::fs::read(path).expect("Could not read replay"));

@@ -98,12 +98,27 @@ impl Race {
         starts
     }
     pub fn full(&self) -> bool {
-        self.year == 2024 && self.title == "Bahrain"
+        self.info().0.is_some_and(|k| matches!(k, 9472 | 10006))
     }
     pub fn open(&'static self) -> Replay {
+        if self.info().0 == Some(10006) {
+            return self
+                .attach(Replay::load(include_bytes!("../suzuka.bird")).unwrap())
+                .unwrap();
+        }
         if self.full() {
             return Replay::load(DEMO).unwrap();
         }
+        if let Some(a) = std::fs::read(self.cache())
+            .ok()
+            .and_then(|b| Replay::load(&b))
+            .and_then(|a| self.attach(a))
+        {
+            return a;
+        }
+        self.reconstruct()
+    }
+    pub fn reconstruct(&'static self) -> Replay {
         let starts = self.starts();
         let laps = starts.len() - 1;
         let frames = (*starts.last().unwrap() as usize).div_ceil(250) + 1;
@@ -158,6 +173,8 @@ impl Race {
             });
         }
         Replay {
+            desk: Default::default(),
+            recorded: false,
             title: format!("{}  /  {}", self.title, self.year),
             drivers,
             track,
@@ -182,7 +199,7 @@ pub fn detect(track: &[Pos2], drivers: &[Driver]) -> Vec<bool> {
     for f in drivers
         .iter()
         .flat_map(|d| d.data.chunks_exact(16))
-        .filter(|f| f[14] >= 10)
+        .filter(|f| f[14] >= 10 && f[14] != 255)
     {
         let q = point(f);
         let mut best = f32::MAX;
@@ -200,15 +217,15 @@ pub fn detect(track: &[Pos2], drivers: &[Driver]) -> Vec<bool> {
 }
 
 type Weather = (i32, f32, f32, f32, f32, u8);
-static WEATHER: LazyLock<Vec<Weather>> =
+static WEATHER: LazyLock<std::collections::HashMap<String, Vec<Weather>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../weather.json")).unwrap());
 impl Race {
     pub fn conditions(&self, t: f64) -> String {
-        if self.full() {
-            let i = WEATHER
+        if let Some(samples) = WEATHER.get(&self.id()) {
+            let i = samples
                 .partition_point(|w| w.0 as f64 <= t)
                 .saturating_sub(1);
-            let (_, air, track, rh, wind, rain) = WEATHER[i];
+            let (_, air, track, rh, wind, rain) = samples[i];
             return format!(
                 "{}    Air {air}°C   Track {track}°C   RH {rh:.0}%   {wind} km/h",
                 if rain == 0 { "DRY" } else { "RAIN" }
@@ -237,4 +254,62 @@ impl Car {
         let avg = |i: usize| self.times[i..i + 3].iter().map(|x| x.0 as f64).sum::<f64>() / 3000.;
         format!("Stint pace   {:+.2} s", avg(end - 3) - avg(start + 1))
     }
+}
+impl Race {
+    pub fn weather_plot(&self, ui: &mut Ui, t: f64, end: f64) {
+        let Some(samples) = WEATHER.get(&self.id()) else {
+            return;
+        };
+        let (min, max) = samples
+            .iter()
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), x| {
+                (lo.min(x.1.min(x.2)), hi.max(x.1.max(x.2)))
+            });
+        ui.horizontal(|ui| {
+            ui.colored_label(Color32::LIGHT_BLUE, "Air");
+            ui.colored_label(Color32::GOLD, "Track");
+            ui.label(format!("  {min:.0}–{max:.0} °C  /  elapsed race"));
+        });
+        let (rect, _) =
+            ui.allocate_exact_size(vec2(ui.available_width().min(340.), 70.), Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(rect, 3, BG);
+        for (air, color) in [(true, Color32::LIGHT_BLUE), (false, Color32::GOLD)] {
+            let mut pts = Vec::new();
+            for w in samples.iter().take_while(|w| w.0 as f64 <= t) {
+                let value = if air { w.1 } else { w.2 };
+                let q = pos2(
+                    rect.left() + rect.width() * (w.0.max(0) as f64 / end) as f32,
+                    rect.bottom() - 4. - (rect.height() - 8.) * (value - min) / (max - min).max(1.),
+                );
+                if w.0 < 0 {
+                    pts.clear()
+                }
+                pts.push(q)
+            }
+            if let Some(q) = pts.last().copied() {
+                let last = pos2(rect.left() + rect.width() * (t / end) as f32, q.y);
+                pts.push(last);
+                p.add(Shape::line(pts, Stroke::new(2_f32, color)));
+                p.circle_filled(last, 3., color);
+            }
+        }
+    }
+}
+
+#[test]
+fn archive_coverage() {
+    let mut keys = std::collections::HashSet::new();
+    for r in RACES.iter() {
+        for c in &r.cars {
+            assert_eq!(c.code.len(), 3);
+        }
+        if r.year < 2023 {
+            continue;
+        }
+        assert!(keys.insert(r.info().0.unwrap()));
+        let w = &WEATHER[&r.id()];
+        assert!(w.len() > 10 && w.windows(2).all(|v| v[0].0 <= v[1].0));
+    }
+    assert_eq!(keys.len(), 88);
 }

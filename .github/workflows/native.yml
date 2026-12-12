@@ -23,12 +23,12 @@ jobs:
       - if: runner.os == 'Windows'
         run: |
           mkdir dist
-          Copy-Item target/release/birds-eye.exe,README.md dist/
+          Copy-Item target/release/birds-eye.exe,README.md,import_fastf1.py,archive.jsonl dist/
       - if: runner.os == 'Linux'
         run: |
           mkdir dist
           strip -o dist/birds-eye target/release/birds-eye
-          go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3 package -p rpm -t dist/birds-eye-0.2.0-1.x86_64.rpm
+          go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3 package -p rpm -t dist/birds-eye-0.3.0-1.x86_64.rpm
       - uses: actions/upload-artifact@v4
         with:
           name: birds-eye-${{ runner.os }}-x64
@@ -36,4 +36,6 @@ jobs:
             native/dist/*.rpm
             native/dist/*.exe
             native/dist/README.md
+            native/dist/import_fastf1.py
+            native/dist/archive.jsonl
           if-no-files-found: error
