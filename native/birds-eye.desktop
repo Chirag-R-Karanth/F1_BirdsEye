@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=F1 BirdsEye
+Comment=Replay historical Formula 1 races
+Type=Application
+Exec=birds-eye
+Terminal=false
+Icon=applications-multimedia
+Categories=AudioVideo;Player;

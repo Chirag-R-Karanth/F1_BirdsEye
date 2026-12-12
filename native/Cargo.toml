@@ -1,0 +1,10 @@
+[package]
+name="birds-eye"
+version="0.1.0"
+edition="2021"
+[dependencies]
+eframe={version="0.31",default-features=false,features=["wgpu","wayland","x11","default_fonts"]}
+[profile.dev]
+debug=0
+[profile.dev.package.birds-eye]
+opt-level=3

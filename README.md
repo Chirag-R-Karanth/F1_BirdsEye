@@ -1,5 +1,7 @@
 # F1 BirdsEye — V3 rebuild
 
+For native Windows and Fedora builds, see the [desktop viewer](native/README.md).
+
 A dependency-free, local-browser Formula 1 **historical race replay** using [OpenF1](https://openf1.org/).
 
 ## Run

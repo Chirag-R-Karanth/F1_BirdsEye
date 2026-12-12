@@ -1,0 +1,26 @@
+name: birds-eye
+arch: amd64
+platform: linux
+version: 0.1.0
+release: 1
+description: Native historical race replay viewer with the 2024 Bahrain GP
+homepage: https://github.com/Chirag-R-Karanth/F1_BirdsEye
+license: LicenseRef-All-Rights-Reserved
+depends:
+  - glibc >= 2.41
+  - vulkan-loader
+  - libxkbcommon
+  - wayland-libs
+  - libX11
+  - libXi
+  - libXcursor
+  - libXrandr
+contents:
+  - src: dist/birds-eye
+    dst: /usr/bin/birds-eye
+    file_info:
+      mode: 0755
+  - src: birds-eye.desktop
+    dst: /usr/share/applications/birds-eye.desktop
+  - src: README.md
+    dst: /usr/share/doc/birds-eye/README.md
