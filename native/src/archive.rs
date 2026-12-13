@@ -174,6 +174,7 @@ impl Race {
         }
         Replay {
             desk: Default::default(),
+            tower: Default::default(),
             recorded: false,
             title: format!("{}  /  {}", self.title, self.year),
             drivers,

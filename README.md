@@ -1,6 +1,10 @@
-# F1 BirdsEye — V3 rebuild
+# F1 BirdsEye
 
-For native Windows and Fedora builds, see the [desktop viewer](native/README.md).
+**Desktop v0.4.0** · [Download for Windows or Fedora](https://github.com/Chirag-R-Karanth/F1_BirdsEye/releases/tag/v0.4.0) · [Quick start](native/QUICKSTART.md) · [Desktop README](native/README.md) · [Release report](native/REPORT.md)
+
+The native viewer includes 132 historical races, an animated timing tower and red BATTLING labels for close pairs.
+
+## Browser viewer
 
 A dependency-free, local-browser Formula 1 **historical race replay** using [OpenF1](https://openf1.org/).
 

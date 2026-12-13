@@ -2,6 +2,7 @@
 mod archive;
 mod desk;
 mod feed;
+mod tower;
 use archive::{Race, RACES};
 use eframe::egui::*;
 use std::time::Instant;
@@ -30,6 +31,7 @@ fn string(b: &[u8]) -> String {
 }
 struct Replay {
     desk: desk::Desk,
+    tower: tower::Tower,
     recorded: bool,
     title: String,
     drivers: Vec<Driver>,
@@ -82,6 +84,7 @@ impl Replay {
         let drs = archive::detect(&track, &drivers);
         Some(Self {
             desk: Default::default(),
+            tower: Default::default(),
             recorded: true,
             details: false,
             race,
@@ -102,6 +105,10 @@ impl Replay {
         })
     }
     fn seek(&mut self, t: f64) {
+        self.tower.reset();
+        self.advance(t)
+    }
+    fn advance(&mut self, t: f64) {
         self.t = t.clamp(0., self.end);
         if self.t >= self.end {
             self.running = false
@@ -109,7 +116,7 @@ impl Replay {
     }
     fn toggle(&mut self) {
         if self.t >= self.end {
-            self.t = 0.
+            self.seek(0.)
         }
         self.running = !self.running
     }
@@ -121,7 +128,7 @@ impl Replay {
         let dt = now.duration_since(self.last).as_secs_f64();
         self.last = now;
         if self.running {
-            self.seek(self.t + dt * RATES[self.rate]);
+            self.advance(self.t + dt * RATES[self.rate]);
             ctx.request_repaint()
         }
         let key = |k| ctx.input(|i| i.key_pressed(k));
@@ -434,64 +441,22 @@ impl Replay {
                     18.,
                     WHITE,
                 );
-                block(14., 64., 234., h - 162., PANEL);
-                txt(
-                    28.,
-                    84.,
-                    "POS     DRIVER           GAP          TYRE",
-                    12.,
-                    DIM,
-                );
-                let rh = (h - 208.) / rows.len() as f32;
-                for (rank, (i, d, f)) in rows.iter().enumerate() {
-                    let y = 104. + rh * rank as f32;
-                    let r = Rect::from_min_size(pos2(19., y), vec2(224., rh));
-                    let resp = ui
-                        .interact(r, Id::new(("row", i)), Sense::click())
-                        .on_hover_cursor(CursorIcon::PointingHand);
-                    if resp.clicked() {
-                        self.details = self.selected != *i || !self.details;
-                        self.desk.direct = false;
-                        self.selected = *i
-                    }
-                    if self.selected == *i || resp.hovered() {
-                        block(19., y, 224., rh, Color32::from_rgb(39, 54, 72))
-                    }
-                    let y = y + rh / 2.;
-                    let z = (rh * 0.68).min(16.);
-                    txt(28., y, &format!("{:02}", rank + 1), z, DIM);
-                    block(55., y - z / 2., 3., z, d.color);
-                    txt(68., y, &d.code, z, WHITE);
-                    let gap = short(&f[4..]) / 10.;
-                    txt(
-                        124.,
-                        y,
-                        &if f[8] == 99 {
-                            "OUT".into()
-                        } else if rank == 0 {
-                            "Leader".into()
-                        } else if reconstructed && f[9] == 1 {
-                            "—".into()
-                        } else if gap < 0. {
-                            "Lapped".into()
-                        } else {
-                            format!("+{gap:.1}")
-                        },
-                        z - 1.,
-                        DIM,
-                    );
-                    let tyre = f[10] as char;
-                    txt(
-                        215.,
-                        y,
-                        &tyre.to_string(),
-                        z,
-                        match tyre {
-                            'S' => Color32::LIGHT_RED,
-                            'M' => Color32::YELLOW,
-                            _ => WHITE,
-                        },
-                    );
+                if key(Key::M) {
+                    self.tower.instant = !self.tower.instant;
+                }
+                if let Some(i) = self.tower.draw(
+                    ui,
+                    h,
+                    &order,
+                    &self.drivers,
+                    idx,
+                    &battles,
+                    self.selected,
+                    self.recorded,
+                ) {
+                    self.details = self.selected != i || !self.details;
+                    self.desk.direct = false;
+                    self.selected = i;
                 }
                 let area = Rect::from_min_max(pos2(298., 144.), pos2(w - 54., h - 244. - extra));
                 let bounds = Rect::from_points(&self.track);
@@ -752,7 +717,9 @@ impl Replay {
             self.seek(t)
         }
         if let Some(r) = change {
+            let instant = self.tower.instant;
             *self = r.open();
+            self.tower.instant = instant;
             ctx.request_repaint()
         }
     }

@@ -100,6 +100,7 @@ impl Replay {
                     a.running = self.running;
                     a.last = Instant::now();
                     a.selected = self.selected.min(a.drivers.len() - 1);
+                    a.tower.instant = self.tower.instant;
                     *self = *a;
                     ctx.request_repaint()
                 }

@@ -1,5 +1,9 @@
 # Bird’s Eye
 
+**Desktop v0.4.0** • [Downloads](https://github.com/Chirag-R-Karanth/F1_BirdsEye/releases/tag/v0.4.0) · [Installation and controls](QUICKSTART.md) · [Detailed report](REPORT.md)
+
+Position changes now animate in the timing tower. Drivers in a close pair both turn red and show **BATTLING**. Press **M** for instant changes, or **E** to inspect the interval. Play through 00:34.5 in Bahrain 2024 to see Norris move ahead of Piastri.
+
 Native Rust, egui and wgpu historical replay. Open the race title at the top, choose a year and pick a Grand Prix. All included races run offline. This is an independent project.
 
 ### Reading the replay
@@ -40,7 +44,7 @@ Lap times, grids and stops come from [Samuel Pombourcq's championship dataset](h
 
 **Fedora 42+ (x86-64)** with Vulkan graphics drivers. From the directory containing the RPM run
 
-    sudo dnf install ./birds-eye-0.3.0-1.x86_64.rpm
+    sudo dnf install ./birds-eye-0.4.0-1.x86_64.rpm
 
 Launch F1 BirdsEye from the desktop menu or run `birds-eye`. Supports Wayland and X11. Remove with `sudo dnf remove birds-eye`.
 

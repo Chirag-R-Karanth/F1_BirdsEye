@@ -1,6 +1,8 @@
 name: Desktop packages
 on:
   push:
+    branches: ["**"]
+    tags: ["v0.4.0"]
     paths: ['native/**', '.github/workflows/native.yml']
   workflow_dispatch:
 permissions:
@@ -23,12 +25,12 @@ jobs:
       - if: runner.os == 'Windows'
         run: |
           mkdir dist
-          Copy-Item target/release/birds-eye.exe,README.md,import_fastf1.py,archive.jsonl dist/
+          Copy-Item target/release/birds-eye.exe,README.md,QUICKSTART.md,REPORT.md,import_fastf1.py,archive.jsonl dist/
       - if: runner.os == 'Linux'
         run: |
           mkdir dist
           strip -o dist/birds-eye target/release/birds-eye
-          go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3 package -p rpm -t dist/birds-eye-0.3.0-1.x86_64.rpm
+          go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3 package -p rpm -t dist/birds-eye-0.4.0-1.x86_64.rpm
       - uses: actions/upload-artifact@v4
         with:
           name: birds-eye-${{ runner.os }}-x64
@@ -36,6 +38,41 @@ jobs:
             native/dist/*.rpm
             native/dist/*.exe
             native/dist/README.md
+            native/dist/QUICKSTART.md
+            native/dist/REPORT.md
             native/dist/import_fastf1.py
             native/dist/archive.jsonl
           if-no-files-found: error
+  release:
+    if: github.ref == 'refs/tags/v0.4.0'
+    needs: desktop
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: bundles
+      - name: Check package contents and publish v0.4.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          win=Birds-Eye-0.4.0-Windows-x64.zip
+          rpm=birds-eye-0.4.0-1.x86_64.rpm
+          cp "bundles/birds-eye-Linux-x64/$rpm" .
+          cp bundles/birds-eye-Windows-x64/{QUICKSTART.md,REPORT.md} .
+          (cd bundles/birds-eye-Windows-x64 && test -s birds-eye.exe && zip -q "../../$win" *)
+          unzip -t "$win"
+          rpm -qpl "$rpm" | tee manifest
+          for item in birds-eye QUICKSTART.md REPORT.md README.md; do
+            grep -F "/$item" manifest
+          done
+          sha256sum "$win" "$rpm" > SHA256SUMS
+          gh release create v0.4.0 --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Bird’s Eye 0.4.0 · Animated timing tower" \
+            --notes 'Download the Windows ZIP or Fedora RPM below. Both packages are unsigned. See QUICKSTART.md for installation. Watch Bahrain 2024 at 00:34.5 for the position swap. Both drivers in a close pair now show red BATTLING badges. Press M to toggle motion or E for pair intervals.' \
+            "$win" "$rpm" QUICKSTART.md REPORT.md SHA256SUMS
