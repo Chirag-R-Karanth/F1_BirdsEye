@@ -2,7 +2,7 @@ name: Desktop packages
 on:
   push:
     branches: ["**"]
-    tags: ["v0.4.0"]
+    tags: ["v0.4.1"]
     paths: ['native/**', '.github/workflows/native.yml']
   workflow_dispatch:
 permissions:
@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir dist
           strip -o dist/birds-eye target/release/birds-eye
-          go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3 package -p rpm -t dist/birds-eye-0.4.0-1.x86_64.rpm
+          go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3 package -p rpm -t dist/birds-eye-0.4.1-1.x86_64.rpm
       - uses: actions/upload-artifact@v4
         with:
           name: birds-eye-${{ runner.os }}-x64
@@ -44,7 +44,7 @@ jobs:
             native/dist/archive.jsonl
           if-no-files-found: error
   release:
-    if: github.ref == 'refs/tags/v0.4.0'
+    if: github.ref == 'refs/tags/v0.4.1'
     needs: desktop
     runs-on: ubuntu-24.04
     permissions:
@@ -56,13 +56,13 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           path: bundles
-      - name: Check package contents and publish v0.4.0
+      - name: Check package contents and publish v0.4.1
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          win=Birds-Eye-0.4.0-Windows-x64.zip
-          rpm=birds-eye-0.4.0-1.x86_64.rpm
+          win=Birds-Eye-0.4.1-Windows-x64.zip
+          rpm=birds-eye-0.4.1-1.x86_64.rpm
           cp "bundles/birds-eye-Linux-x64/$rpm" .
           cp bundles/birds-eye-Windows-x64/{QUICKSTART.md,REPORT.md} .
           (cd bundles/birds-eye-Windows-x64 && test -s birds-eye.exe && zip -q "../../$win" *)
@@ -72,7 +72,7 @@ jobs:
             grep -F "/$item" manifest
           done
           sha256sum "$win" "$rpm" > SHA256SUMS
-          gh release create v0.4.0 --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Bird’s Eye 0.4.0 · Animated timing tower" \
-            --notes 'Download the Windows ZIP or Fedora RPM below. Both packages are unsigned. See QUICKSTART.md for installation. Watch Bahrain 2024 at 00:34.5 for the position swap. Both drivers in a close pair now show red BATTLING badges. Press M to toggle motion or E for pair intervals.' \
+          gh release create v0.4.1 --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Bird’s Eye 0.4.1 · Animated timing tower" \
+            --notes 'Download the Windows ZIP or Fedora RPM below. Both packages are unsigned. See QUICKSTART.md for installation. Watch Bahrain 2024 at 00:34.5 for the position swap. Timing rows now keep their usual colours during close battles. Press M to toggle motion or E for pair intervals.' \
             "$win" "$rpm" QUICKSTART.md REPORT.md SHA256SUMS

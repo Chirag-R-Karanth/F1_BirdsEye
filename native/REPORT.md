@@ -1,4 +1,4 @@
-# Bird’s Eye 0.4.0 • Timing tower report
+# Bird’s Eye 0.4.1 • Timing tower report
 
 ## Scope
 
@@ -6,9 +6,9 @@ This release changes the native Windows and Fedora timing tower. It keeps the ex
 
 ## What a viewer sees
 
-A driver gaining a position lifts out of the timing tower, slides over the displaced row and settles into the new slot. The displaced driver moves down at the same time. An upward mint triangle indicates a gain and a downward gold triangle indicates a loss. Team stripes, tyre letters and the selected driver outline remain visible. A red background and white **BATTLING** label identify every driver in a qualifying pair. The map retains its mint rings.
+A driver gaining a position lifts out of the timing tower, slides over the displaced row and settles into the new slot. The displaced driver moves down at the same time. An upward mint triangle indicates a gain and a downward gold triangle indicates a loss. Team stripes, tyre letters and the selected driver outline remain visible. The timing tower keeps neutral rows during close racing. The map retains its mint rings.
 
-For a reproducible example, play the bundled 2024 Bahrain race through 34.5 seconds. The timing samples change from PIA seventh to NOR seventh between 34.25 and 34.50 seconds. At one minute, the timing feed gives 0.9 seconds between VER and LEC and 0.9 seconds between LEC and RUS. LEC belongs to both pairs but receives only one badge.
+For a reproducible example, play the bundled 2024 Bahrain race through 34.5 seconds. The timing samples change from PIA seventh to NOR seventh between 34.25 and 34.50 seconds. At one minute, the timing feed gives 0.9 seconds between VER and LEC and 0.9 seconds between LEC and RUS. LEC belongs to both pairs in Race Engineer.
 
 ## How movement works
 
@@ -26,9 +26,9 @@ The rank numeral immediately reflects the latest order. The animation affects pr
 
 ## Interpreting battles
 
-The tower uses the same pair list as Race Engineer. Each driver is highlighted when present on either side of at least one pair. Active adjacent cars must share the same lap and have a measured gap greater than zero and no more than one second. The initial frame, OUT entries, lapped gap markers and uncertain zero gaps are excluded. A highlighted row keeps its gap to the leader. Open Battles for the interval between the two cars.
+Race Engineer and the map use the same pair list. Active adjacent cars must share the same lap and have a measured gap greater than zero and no more than one second. The initial frame, OUT entries, lapped gap markers and uncertain zero gaps are excluded. The timing tower keeps its gap to the leader. Open Battles for the interval between the two cars.
 
-Recorded sessions use differences between reported gaps rounded to tenths. Lap reconstructions use cumulative elapsed times at the previous crossing. Close running is a heuristic. Cars can be within the threshold during safety-car periods, and a timing change may reflect a pit stop or retirement. The label alone does not establish an attempted pass.
+Recorded sessions use differences between reported gaps rounded to tenths. Lap reconstructions use cumulative elapsed times at the previous crossing. Close running is a heuristic. Cars can be within the threshold during safety-car periods, and a timing change may reflect a pit stop or retirement. Proximity alone does not establish an attempted pass.
 
 ## Coverage and validation
 
@@ -40,7 +40,7 @@ All 11 local Rust tests passed with the optional data fixtures and live network 
 |---|---|
 | Position transitions | Controlled timestamps exercise the halfway crossing, foreground order, reversal before settling, reset and instant mode. |
 | Recorded reference | Bahrain samples verify the seventh-place change and both 0.9-second intervals. |
-| Red rows and badges | Headless egui rendering counts red backgrounds and BATTLING text against unique participants at 940×660 and 1280×820. Seeking to the initial frame clears both. |
+| Red rows and badges | Headless egui rendering checks that red backgrounds and BATTLING text are absent even for confirmed pairs at 940×660 and 1280×820. The initial frame is checked too. |
 | Replay regression | All archive entries render at start, midpoint and finish. Other tests cover the engineer tabs, recorded channels, time controls and strategy arithmetic. |
 | Data integration | A live OpenF1 lap request succeeded. The Japan importer reproduced the bundled replay byte for byte from the local responses. |
 

@@ -450,7 +450,6 @@ impl Replay {
                     &order,
                     &self.drivers,
                     idx,
-                    &battles,
                     self.selected,
                     self.recorded,
                 ) {

@@ -1,8 +1,8 @@
 # F1 BirdsEye
 
-**Desktop v0.4.0** · [Download for Windows or Fedora](https://github.com/Chirag-R-Karanth/F1_BirdsEye/releases/tag/v0.4.0) · [Quick start](native/QUICKSTART.md) · [Desktop README](native/README.md) · [Release report](native/REPORT.md)
+**Desktop v0.4.1** · [Download for Windows or Fedora](https://github.com/Chirag-R-Karanth/F1_BirdsEye/releases/tag/v0.4.1) · [Quick start](native/QUICKSTART.md) · [Desktop README](native/README.md) · [Release report](native/REPORT.md)
 
-The native viewer includes 132 historical races, an animated timing tower and red BATTLING labels for close pairs.
+The native viewer includes 132 historical races and an animated timing tower.
 
 ## Browser viewer
 

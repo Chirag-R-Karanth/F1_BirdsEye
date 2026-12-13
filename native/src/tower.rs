@@ -85,7 +85,6 @@ impl Tower {
         order: &[usize],
         drivers: &[Driver],
         idx: usize,
-        battles: &[(usize, usize, f32)],
         selected: usize,
         recorded: bool,
     ) -> Option<usize> {
@@ -111,13 +110,11 @@ impl Tower {
         header(23., "POS");
         header(60., "DRIVER");
         header(109., "GAP");
-        header(165., "STATUS");
         header(214., "TYRE");
         for row in rows {
             let i = row.driver;
             let d = &drivers[i];
             let f = &d.data[idx..];
-            let fighting = battles.iter().any(|&(a, b, _)| a == i || b == i);
             let x = 19. + row.lift * if row.gain > 0 { 10. } else { 4. };
             let y = 104. + rh * row.slot;
             let rect = Rect::from_min_size(pos2(x, y), vec2(224., rh - 1.));
@@ -138,11 +135,10 @@ impl Tower {
                 );
             }
             let emphasis = selected == i || resp.hovered() || row.lift > 0.;
-            let bg = match (fighting, emphasis) {
-                (true, true) => Color32::from_rgb(155, 29, 48),
-                (true, false) => Color32::from_rgb(103, 20, 36),
-                (false, true) => Color32::from_rgb(43, 61, 82),
-                _ => PANEL,
+            let bg = if emphasis {
+                Color32::from_rgb(43, 61, 82)
+            } else {
+                PANEL
             };
             p.rect_filled(rect, 4, bg);
             if selected == i || row.lift > 0. {
@@ -195,24 +191,7 @@ impl Tower {
             } else {
                 format!("+{gap:.1}")
             };
-            text(
-                86.,
-                &value,
-                size.min(12.),
-                if fighting { WHITE } else { DIM },
-            );
-            if fighting {
-                let badge =
-                    Rect::from_center_size(pos2(x + 167., cy), vec2(60., 17_f32.min(rh - 3.)));
-                p.rect_filled(badge, 3, Color32::from_rgb(198, 21, 45));
-                p.text(
-                    badge.center(),
-                    Align2::CENTER_CENTER,
-                    "BATTLING",
-                    FontId::proportional(10.5),
-                    Color32::WHITE,
-                );
-            }
+            text(86., &value, size.min(12.), DIM);
             let tyre = f[10] as char;
             text(
                 205.,
@@ -271,7 +250,7 @@ mod tests {
 }
 
 #[test]
-fn rendered_badges_match_unique_battling_drivers() {
+fn tower_stays_neutral_during_battles() {
     let mut a = Replay::load(DEMO).unwrap();
     a.running = false;
     let ctx = Context::default();
@@ -304,7 +283,7 @@ fn rendered_badges_match_unique_battling_drivers() {
                 .filter(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text()=="BATTLING"))
                 .count();
             let reds=out.shapes.iter().filter(|s|matches!(&s.shape, Shape::Rect(r) if r.fill==Color32::from_rgb(103,20,36)||r.fill==Color32::from_rgb(155,29,48))).count();
-            assert_eq!((badges, reds), (expected, expected));
+            assert_eq!((badges, reds), (0, 0));
         }
     }
 }
